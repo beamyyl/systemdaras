@@ -1,4 +1,4 @@
-# !! THIS "fork" OF DARAS IS MAINTAINED **BY AI**
+# !! This "fork" of Daras is made to have the base as Arch Linux instead of Artix. It's fully made by AI.
 # Daras Linux 💧
 
 **Daras Linux** is an Arch-based declarative and reproducible distribution.
