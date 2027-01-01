@@ -132,11 +132,6 @@ shell = /bin/bash
 [user-services]
 alice = { pipewire wireplumber pipewire-pulse }
 ```
-
-## Use of AI in the project
-
-Some parts of the project (particularly the installer's looks) were heavily AI-assisted. I openly acknowledge this rather than presenting all of the code as entirely human-written.
-All AI-assisted code is reviewed and tested before being included in the project.
 The overall project direction, design decisions, configuration format, and final implementation choices are still made by a human.
 
 ## License
