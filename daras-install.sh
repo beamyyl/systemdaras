@@ -289,6 +289,17 @@ info "Synchronizing declarative package state..."
 /usr/local/bin/apk sync --always-yes
 pacman -S librsvg --noconfirm --ask=4
 
+# Keep the logo override for later GDM installs, too.
+rsvg-convert -w 116 -h 116 -o /usr/share/pixmaps/daras-gdm-logo.png others/daras.svg
+mkdir -p /usr/share/glib-2.0/schemas
+cat > /usr/share/glib-2.0/schemas/99_daras-gdm.gschema.override <<'GDM_EOF'
+[org.gnome.login-screen]
+logo='/usr/share/pixmaps/daras-gdm-logo.png'
+GDM_EOF
+if [ -f /usr/share/glib-2.0/schemas/org.gnome.login-screen.gschema.xml ]; then
+    glib-compile-schemas /usr/share/glib-2.0/schemas
+fi
+
 sed -i 's/^GRUB_DISTRIBUTOR="Arch"$/GRUB_DISTRIBUTOR="Daras"/' /etc/default/grub
 info "Installing GRUB..."
 if [ "\${BOOT_MODE}" = "uefi" ]; then
