@@ -1,16 +1,15 @@
 # Daras Linux 💧
 
-**Daras Linux** is an Artix-based declarative and reproducible distribution that supports both OpenRC and dinit.
-(Daras = **D**eclarative **a**nd **r**eproducible **a**rtix **s**ystem)
+**Daras Linux** is an Arch-based declarative and reproducible distribution.
+(Daras = **D**eclarative **a**nd **r**eproducible **a**rch **s**ystem)
 
-The installer bootstraps the base system using `basestrap`, configures init systems, and installs `apk`, which is the custom **Daras Declarative System Sync Tool** (to not be confused with Alpine's `apk`).
+The installer bootstraps the base system using `pacstrap`, and installs `apk`, which is the custom **Daras Declarative System Sync Tool** (to not be confused with Alpine's `apk`).
 
 ## Wiki
 Check out https://github.com/beamyyl/Daras/wiki for the documentation.
 
 ## Features
 
-- **Multi-Init Support**: Supports `OpenRC` and `dinit`.
 - **Declarative System Wrapper (`apk`)**: Built-in system management engine driven by the `/etc/daras/daras.conf` configuration file.
 - **System Reconciliation**: `apk` automatically syncs installed packages, package blacklists, system services, users, user groups, shells, and user services.
 - **Custom post-install cmdline**: The manifest has a `[1cmd]` section, where you can add any sort of command to be executed before booting in the actual system (like `passwd user`).
@@ -20,11 +19,11 @@ Check out https://github.com/beamyyl/Daras/wiki for the documentation.
 1. **Package Management**:
    - Automatically installs missing packages declared in the manifest.
    - Removes installed packages that are omitted from the manifest or listed in `blacklist`.
-2. **Init System and Their Services**:
-   - Manages both **OpenRC** and **dinit**, including their service runlevels for **OpenRC** (`rc-update`) or service symlinks for **dinit** (`/etc/dinit.d/boot.d/`).
+2. **System services**
+   - Manages systemd units with `systemctl enable` and `systemctl disable`.
 3. **User Accounts**:
    - Creates users declared via `[user:username]` with specified shells and groups.
-   - Provisions user-level init services listed under `[user-services]`.
+   - Provisions user-level systemd services listed under `[user-services]`.
 4. **System Settings**:
    - Enforces hostname in `/etc/hostname` and `/etc/hosts`.
    - Updates target timezone symlinks in `/etc/localtime`.
@@ -36,7 +35,9 @@ Check out https://github.com/beamyyl/Daras/wiki for the documentation.
 ## File Structure & Requirements
 
 ### Pre-installation Requirements
-The installation script must be run from an **Artix Live ISO**. 
+The installation script must be run from an **Arch Linux live ISO**.
+
+The installer copies this fork’s `others/apk` to `/usr/local/bin/apk`. Update that file from this fork when upgrading the sync tool.
 
 ## Documentation
 You can find the documentation by clicking [right here](Documentation.md).
@@ -48,7 +49,6 @@ The system configuration is defined in `/etc/daras/daras.conf` (or passed to the
 ```ini
 [system]
 pkgs = { linux-zen linux-zen-headers linux-firmware sof-firmware base base-devel }
-init = openrc
 
 [bootmgr]
 pkgs = { grub efibootmgr }
@@ -65,8 +65,8 @@ pkgs = { sudo neovim git fastfetch fish }
 pkgs = { ttf-iosevka-nerd }
 
 [services]
-pkgs = { dbus networkmanager cronie turnstile pipewire wireplumber pipewire-pulse sddm }
-enabled = { dbus elogind NetworkManager cronie turnstile sddm }
+pkgs = { dbus networkmanager cronie pipewire wireplumber pipewire-pulse sddm }
+enabled = { NetworkManager cronie sddm }
 
 [drivers]
 pkgs = { vulkan-intel lib32-vulkan-intel libva-intel-driver lib32-libva-intel-driver intel-media-driver intel-ucode mesa }
@@ -92,7 +92,6 @@ beamy = { pipewire wireplumber pipewire-pulse }
 ```ini
 [system]
 pkgs = { linux-lts linux-lts-headers linux-firmware sof-firmware base base-devel plymouth }
-init = dinit
 
 [bootmgr]
 pkgs = { grub efibootmgr }
@@ -110,8 +109,8 @@ blacklist = { sudo gnome-calendar gnome-maps gnome-contacts gnome-font-viewer gn
 pkgs = { ttf-adwaitamono-nerd }
 
 [services]
-pkgs = { dbus networkmanager cronie turnstile pipewire wireplumber pipewire-pulse gdm }
-enabled = { dbus elogind NetworkManager cronie turnstiled gdm }
+pkgs = { dbus networkmanager cronie pipewire wireplumber pipewire-pulse gdm }
+enabled = { NetworkManager cronie gdm }
 
 [drivers]
 pkgs = { vulkan-nouveau lib32-vulkan-nouveau xf86-video-nouveau mesa lib32-mesa }
@@ -135,7 +134,7 @@ alice = { pipewire wireplumber pipewire-pulse }
 
 ## Use of AI in the project
 
-Some parts of the project (particularly `gdmpatch.sh` and the installer's looks) were heavily AI-assisted. I openly acknowledge this rather than presenting all of the code as entirely human-written.
+Some parts of the project (particularly the installer's looks) were heavily AI-assisted. I openly acknowledge this rather than presenting all of the code as entirely human-written.
 All AI-assisted code is reviewed and tested before being included in the project.
 The overall project direction, design decisions, configuration format, and final implementation choices are still made by a human.
 

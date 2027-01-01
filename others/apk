@@ -86,7 +86,6 @@ DECLARED_TIMEZONE=""
 DECLARED_LOCALE=""
 DECLARED_CMDLINE=""
 CMDLINE_DECLARED=0
-INIT=""
 
 trim() {
     local x="$1"
@@ -123,11 +122,6 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" =~ ^\[([^]]+)\]$ ]]; then
         SECTION="${BASH_REMATCH[1]}"
         CURRENT_USER=""
-        continue
-    fi
-
-    if [[ "$SECTION" == "system" && "$line" =~ ^init[[:space:]]*=[[:space:]]*([a-zA-Z0-9_-]+)$ ]]; then
-        INIT="${BASH_REMATCH[1]}"
         continue
     fi
 
@@ -247,10 +241,6 @@ BLACKLIST_CHANGED=0
 if [[ "$CURRENT_BLACKLIST_SORTED" != "$PREVIOUS_BLACKLIST_SORTED" ]]; then
     BLACKLIST_CHANGED=1
 fi
-case "$INIT" in
-    openrc|dinit) ;;
-    *) echo -e "${RED}[FAIL]${NC} Invalid init '$INIT'."; exit 1 ;;
-esac
 if [[ "$BLACKLIST_CHANGED" -eq 1 ]]; then
     for bpkg in "${BLACKLIST_PKGS[@]}"; do
         for ppkg in "${PACKAGES_SECTION_PKGS[@]}"; do
@@ -302,7 +292,7 @@ add_meta_target() {
 for pkg in "${DECLARED_PKGS[@]}"; do add_package_target "$pkg"; done
 for meta in "${META_PKGS[@]}"; do add_meta_target "$meta"; done
 for pkg in "${SERVICE_PKGS[@]}"; do
-    add_package_target "$pkg-$INIT"
+    add_package_target "$pkg"
 done
 
 if [[ ${#invalid_targets[@]} -gt 0 ]]; then
@@ -518,15 +508,7 @@ for user in "${!USER_SERVICES[@]}"; do
 done
 
 service_is_enabled() {
-    local service="$1"
-    case "$INIT" in
-        openrc)
-            rc-update show default 2>/dev/null | grep -Eq "(^|[[:space:]])${service}([[:space:]]|$)"
-            ;;
-        dinit)
-            [[ -L "/etc/dinit.d/boot.d/$service" ]]
-            ;;
-    esac
+    systemctl is-enabled --quiet -- "$1"
 }
 
 if [[ "$ACTION" == "check" ]]; then
@@ -662,25 +644,11 @@ for user in "${USER_CHANGED[@]}"; do
 done
 
 service_enable() {
-    local service="$1"
-    case "$INIT" in
-        openrc)
-            rc-update add "$service" default
-            ;;
-        dinit)
-            mkdir -p /etc/dinit.d/boot.d
-            [[ -e "/etc/dinit.d/$service" ]] || return 0
-            ln -sfn "../$service" "/etc/dinit.d/boot.d/$service"
-            ;;
-    esac
+    systemctl enable -- "$1"
 }
 
 service_disable() {
-    local service="$1"
-    case "$INIT" in
-        openrc) rc-update del "$service" default || true ;;
-        dinit) rm -f "/etc/dinit.d/boot.d/$service" ;;
-    esac
+    systemctl disable -- "$1" || true
 }
 
 declare -A wanted_services=()
@@ -711,35 +679,7 @@ user_service_enable() {
     home="$(getent passwd "$user" | cut -d: -f6)"
     [[ -n "$home" && -d "$home" ]] || return 1
 
-    case "$INIT" in
-        openrc)
-            if [[ ! -e "/etc/user/init.d/$service" ]]; then
-                echo -e "${YELLOW}[WARN]${NC} OpenRC user service '$service' not found for $user."
-                return 1
-            fi
-
-            runuser -u "$user" -- mkdir -p "$home/.config/rc/runlevels/default" || return 1
-            runuser -u "$user" -- ln -sfn "/etc/user/init.d/$service" "$home/.config/rc/runlevels/default/$service" || return 1
-            ;;
-        dinit)
-            local user_dinit_dir="$home/.config/dinit.d"
-            local src=""
-
-            if [[ -e "/etc/dinit.d/user/$service" ]]; then
-                src="/etc/dinit.d/user/$service"
-            elif [[ -e "/usr/lib/dinit.d/user/$service" ]]; then
-                src="/usr/lib/dinit.d/user/$service"
-            elif [[ -e "$user_dinit_dir/$service" ]]; then
-                src="$user_dinit_dir/$service"
-            else
-                echo -e "${YELLOW}[WARN]${NC} dinit user service '$service' not found for $user."
-                return 1
-            fi
-
-            runuser -u "$user" -- mkdir -p "$user_dinit_dir/boot.d" || return 1
-            runuser -u "$user" -- ln -sfn "$src" "$user_dinit_dir/boot.d/$service" || return 1
-            ;;
-    esac
+    runuser -u "$user" -- env HOME="$home" systemctl --user --no-reload enable -- "$service"
 }
 
 user_service_disable() {
@@ -749,14 +689,7 @@ user_service_disable() {
     home="$(getent passwd "$user" 2>/dev/null | cut -d: -f6 || true)"
     [[ -n "$home" ]] || return 0
 
-    case "$INIT" in
-        openrc)
-            runuser -u "$user" -- rm -f "$home/.config/rc/runlevels/default/$service"
-            ;;
-        dinit)
-            runuser -u "$user" -- rm -f "$home/.config/dinit.d/boot.d/$service"
-            ;;
-    esac
+    runuser -u "$user" -- env HOME="$home" systemctl --user --no-reload disable -- "$service" || true
 }
 
 mapfile -t OLD_USER_SERVICES < <(cat "$USER_SERVICE_STATE" 2>/dev/null || true)

@@ -7,8 +7,8 @@ warn()  { echo -e "${YELLOW}[WARN]${NC}  $*"; }
 die()   { echo -e "${RED}[FAIL]${NC}  $*"; exit 1; }
 ask()   { echo -e "${CYAN}[INPUT]${NC} $*"; }
 
-for cmd in basestrap fstabgen artix-chroot; do
-    command -v "$cmd" &>/dev/null || die "'$cmd' not found. Are you booted from the Artix live ISO?"
+for cmd in pacstrap genfstab arch-chroot; do
+    command -v "$cmd" &>/dev/null || die "'$cmd' not found. Are you booted from the Arch Linux live ISO?"
 done
 
 clear
@@ -123,14 +123,12 @@ else
         BOOTMGR_PKGS="grub efibootmgr"
     fi
 
-    SERVICE_PKGS="dbus elogind networkmanager cronie turnstile"
-    ENABLED_SERVICES="dbus elogind NetworkManager cronie turnstiled"
+    SERVICE_PKGS="dbus networkmanager cronie"
+    ENABLED_SERVICES="NetworkManager cronie"
 
     cat > "$MANIFEST_SOURCE" <<EOF
 [system]
 pkgs = { $SYSTEM_PKGS }
-init = dinit
-# Do NOT change the init line. If you wish to change the init-system, reinstall.
 
 [bootmgr]
 pkgs = { $BOOTMGR_PKGS }
@@ -149,12 +147,11 @@ pkgs = { sudo $EDITOR_CHOICE }
 
 [fonts]
 pkgs = { ttf-iosevka-nerd }
-# List your font package names here. For custom fonts that aren't in the repository, you can add them to `~/.local/share/fonts`.
+# List your font package names here. For custom fonts that aren't in the repository, you can add them to \`~/.local/share/fonts\`.
 
 [services]
 # pkgs = { $SERVICE_PKGS pipewire wireplumber pipewire-pulse }
 pkgs = { $SERVICE_PKGS }
-# The 'turnstile' package in the enabled section differs from openrc to dinit. On openrc, the service is 'turnstile'. On dinit, the service is 'turnstiled'.
 enabled = { $ENABLED_SERVICES }
 
 [drivers]
@@ -165,7 +162,7 @@ pkgs = { }
 [sudo]
 # wheel = allowed
 # wheel = allowed no_sudo_password
-# Choosing the first option will require all users from the wheel group to put their password when using `sudo`. When you add no_sudo_password, it removes that requirement.
+# Choosing the first option will require all users from the wheel group to put their password when using \`sudo\`. When you add no_sudo_password, it removes that requirement.
 # If you wish to use doas / others, comment/delete the whole sudo section, remove it from [packages] and add it to blacklist. The doas package is 'opendoas' and the doas configuration *must be edited manually*. For other sudo configurations, use 'visudo'.
 
 [hostname]
@@ -194,17 +191,6 @@ read -rp "  Press ENTER to open the editor..."
 fi
 clear
 
-INIT_SYSTEM="$(awk '/^\[system\]/{f=1; next} /^\[/{f=0} f && /^[[:space:]]*init[[:space:]]*=/ {sub(/^[^=]*=[[:space:]]*/, ""); print; exit}' "$MANIFEST_SOURCE")"
-case "$INIT_SYSTEM" in
-    openrc|dinit)
-        ;;
-    "")
-        die "Missing init setting in [system]. Add 'init = openrc' or 'init = dinit' to the manifest."
-        ;;
-    *)
-        die "Invalid init system '$INIT_SYSTEM' in [system]. Use 'openrc' or 'dinit'."
-        ;;
-esac
 SYSTEM_PKGS="$(awk '/^\[system\]/{f=1; next} /^\[/{f=0} f' "$MANIFEST_SOURCE" | grep -m1 'pkgs' | sed -E 's/.*\{(.*)\}.*/\1/' | xargs)"
 
 if [ -z "$SYSTEM_PKGS" ]; then
@@ -219,7 +205,6 @@ fi
 
 info "Configuration summary:"
 echo "   Boot mode : $BOOT_MODE"
-echo "   Init      : $INIT_SYSTEM"
 echo "   Hostname  : $NEW_HOSTNAME"
 echo "   Config    : $CONFIG_MODE"
 echo "   System    : $SYSTEM_PKGS"
@@ -233,8 +218,8 @@ info " BASE INSTALL"
 info "============================================================"
 echo ""
 
-info "Installing $SYSTEM_PKGS and $INIT_SYSTEM..."
-basestrap /mnt $SYSTEM_PKGS "${INIT_SYSTEM}" "elogind-${INIT_SYSTEM}"
+info "Installing $SYSTEM_PKGS..."
+pacstrap -K /mnt $SYSTEM_PKGS
 
 info "Copying the manifest into the target..."
 mkdir -p /mnt/etc/daras
@@ -245,7 +230,7 @@ info " FSTAB"
 info "============================================================"
 
 info "Generating /etc/fstab..."
-fstabgen -U /mnt > /mnt/etc/fstab
+genfstab -U /mnt > /mnt/etc/fstab
 info "fstab contents:"
 cat /mnt/etc/fstab
 echo ""
@@ -263,7 +248,6 @@ info()  { echo -e "\${GREEN}[CHROOT]\${NC}  \$*"; }
 warn()  { echo -e "\${YELLOW}[CHROOT]\${NC}  \$*"; }
 
 BOOT_MODE="${BOOT_MODE}"
-INIT_SYSTEM="${INIT_SYSTEM}"
 NEW_HOSTNAME="${NEW_HOSTNAME}"
 GRUB_DISK="${GRUB_DISK}"
 CONFIG_MODE="${CONFIG_MODE}"
@@ -280,20 +264,19 @@ cat > /etc/hosts <<EOF
 EOF
 
 info "Enabling repositories..."
-pacman -S --noconfirm artix-archlinux-support
-pacman-key --populate archlinux
-
 for repo in multilib extra; do
     grep -Fxq "[\$repo]" /etc/pacman.conf ||
-        printf '\n[%s]\nInclude = /etc/pacman.d/mirrorlist-arch\n' "\$repo" >> /etc/pacman.conf
+        printf '\n[%s]\nInclude = /etc/pacman.d/mirrorlist\n' "\$repo" >> /etc/pacman.conf
     done
 
 grep -Fxq '[daras]' /etc/pacman.conf ||
-    sed -i '/^\[system\]$/i [daras]\nSigLevel = Optional TrustAll\nServer = https://raw.githubusercontent.com/beamyyl/daras-repo/main/\n' /etc/pacman.conf
+    sed -i '/^\[core\]$/i [daras]\nSigLevel = Optional TrustAll\nServer = https://raw.githubusercontent.com/beamyyl/daras-repo/main/\n' /etc/pacman.conf
 sed -i 's/^\s*#\?\s*ParallelDownloads.*/ParallelDownloads = 15\nILoveCandy\nColor/' /etc/pacman.conf
 
 info "Installing daras-apk and daras-base..."
-pacman -Sy --noconfirm daras-apk daras-base geocode-glib --ask=4
+pacman -Sy --noconfirm daras-base geocode-glib --ask=4
+# Use this fork’s systemd version of apk.
+install -Dm755 others/apk /usr/local/bin/apk
 
 sed -i 's/#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
@@ -303,11 +286,10 @@ mkdir -p /etc/daras /var/lib/apk
 info "Using the manifest at /etc/daras/daras.conf."
 
 info "Synchronizing declarative package state..."
-apk sync --always-yes
+/usr/local/bin/apk sync --always-yes
 pacman -S librsvg --noconfirm --ask=4
 
-chmod +x others/gdmpatch.sh && ./others/gdmpatch.sh
-
+sed -i 's/^GRUB_DISTRIBUTOR="Arch"$/GRUB_DISTRIBUTOR="Daras"/' /etc/default/grub
 info "Installing GRUB..."
 if [ "\${BOOT_MODE}" = "uefi" ]; then
     echo 'GRUB_DISABLE_BOOTNEXT=true' >> /etc/default/grub
@@ -356,14 +338,14 @@ CHROOT_EOF
 
 chmod +x /mnt/root/chroot-install.sh
 info "In-chroot script written."
-mkdir -p /mnt/daras && cp -r * /mnt/daras
+mkdir -p /mnt/daras && cp -r "$SCRIPT_DIR"/* /mnt/daras
 echo ""
 
 info "============================================================"
 info " ENTERING CHROOT"
 info "============================================================"
 echo ""
-artix-chroot /mnt /bin/bash /root/chroot-install.sh
+arch-chroot /mnt /bin/bash /root/chroot-install.sh
 
 info "============================================================"
 info " CLEANUP"
