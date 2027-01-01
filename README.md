@@ -132,7 +132,6 @@ shell = /bin/bash
 [user-services]
 alice = { pipewire wireplumber pipewire-pulse }
 ```
-The overall project direction, design decisions, configuration format, and final implementation choices are still made by a human.
 
 ## License
 
